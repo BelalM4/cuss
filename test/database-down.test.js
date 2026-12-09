@@ -21,3 +21,14 @@ test("the site stays up when the database rejects the login", async () => {
     claude.close();
   }
 });
+
+test("DATABASE_URL is cleaned of psql, .env and quote wrappers", async () => {
+  const { cleanDatabaseUrl, describeDatabaseUrl } = await import("../lib/db.js");
+  const url = "postgresql://neondb_owner:npg_abc123@ep-x-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require";
+  for (const raw of [url, ` ${url}\n`, `'${url}'`, `psql '${url}'`, `DATABASE_URL='${url}'`, `DATABASE_URL="${url}"`]) {
+    assert.equal(cleanDatabaseUrl(raw), url);
+  }
+  const hint = describeDatabaseUrl("npg_abc123");
+  assert.match(hint, /doesn't start with postgresql/);
+  assert.doesNotMatch(hint, /npg_abc123/);
+});
