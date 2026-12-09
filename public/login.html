@@ -40,16 +40,18 @@
       <p class="sub">The AI assistant that reads your Canvas, keeps track of every deadline, writes to your professors, and quizzes you on your real course notes.</p>
 
       <div class="ctas">
-        <a class="pill hidden" id="connectBtn" href="#calBox">Connect your Canvas</a>
         <a class="pill hidden" id="ssoBtn" href="/auth/login"><span id="ssoLabel">Log in with Canvas</span></a>
         <a class="pill hidden" id="demoBtn" href="/auth/demo">Try the student demo</a>
         <a class="textlink hidden" id="profDemoBtn" href="/auth/demo?as=professor">Professor demo ›</a>
       </div>
+      <div class="alt-connect">
+        <a class="textlink hidden" id="connectBtn" href="#calBox">Or connect with your Canvas calendar link ›</a>
+      </div>
       <p class="form-error hidden" id="error"></p>
       <div class="notice hidden" id="notReady"></div>
       <section class="connect-card hidden" id="calBox" aria-labelledby="calTitle">
-        <h2 id="calTitle">Connect your Canvas</h2>
-        <p class="connect-lead">Works with any school's Canvas and takes about a minute. Cuss uses your private Canvas calendar link to track every due date, with reminders and a study plan.</p>
+        <h2 id="calTitle">Connect with your calendar link</h2>
+        <p class="connect-lead">A backup option for when your school hasn't turned on Canvas sign-in for Cuss yet. Works with any school's Canvas and takes about a minute: Cuss tracks every due date from your private calendar link, with reminders and a study plan.</p>
         <ol class="connect-steps">
           <li><b>Open Canvas</b> (your school's Canvas site or app in a browser) and click <b>Calendar</b> in the left menu.</li>
           <li><b>Click “Calendar Feed”</b> at the bottom right of the calendar page.</li>
@@ -63,7 +65,7 @@
             </form>
           </li>
         </ol>
-        <p class="fine">With a calendar link Cuss sees your deadlines and class names. It can't see grades, course files or Canvas messages, and it never needs your password. You can upload notes and slides to each class for study help. Want the full version? Ask your school to approve Cuss for Canvas sign-in.</p>
+        <p class="fine">With a calendar link Cuss sees your deadlines and class names. It can't see grades, course files or Canvas messages, and it never needs your password. You can upload notes and slides to each class for study help. For the full version, use Log in with Canvas once your school has it turned on.</p>
       </section>
       <section class="connect-card hidden" id="tokenBox" aria-labelledby="connectTitle">
         <h2 id="connectTitle">Connect with a <span class="school-name">Canvas</span> access token</h2>
@@ -164,9 +166,10 @@
       // With a school login available, the demo becomes the secondary option.
       if (info.sso) $("#demoBtn").classList.add("secondary");
     }
-    if (!info.sso && !info.tokenLogin && !info.calendarLogin) {
-      $("#notReady").innerHTML =
-        "School sign-in is coming soon. It turns on once the school approves Cuss.";
+    if (!info.sso) {
+      $("#notReady").innerHTML = info.calendarLogin
+        ? "Log in with Canvas is coming soon. It turns on once your school approves Cuss. Until then, you can connect with your calendar link for deadlines and reminders."
+        : "School sign-in is coming soon. It turns on once the school approves Cuss.";
       $("#notReady").classList.remove("hidden");
     }
     if (info.tokenLogin) {
@@ -179,17 +182,16 @@
       const end = m < 5 ? new Date(y, 4, 31) : m < 8 ? new Date(y, 7, 31) : new Date(y, 11, 31);
       $("#suggestExpiry").textContent = end.toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" });
     }
-    if (info.calendarLogin && !info.sso) {
-      $("#calBox").classList.remove("hidden");
+    if (info.calendarLogin) {
+      // Canvas sign-in (SSO) is the main way in; the calendar link is a backup.
       $("#connectBtn").classList.remove("hidden");
-      if (info.demo) $("#demoBtn").classList.add("secondary");
       $("#connectBtn").addEventListener("click", (e) => {
         e.preventDefault();
+        $("#calBox").classList.remove("hidden");
         $("#calBox").scrollIntoView({ behavior: "smooth", block: "start" });
         setTimeout(() => $("#calForm").url.focus({ preventScroll: true }), 500);
       });
-    } else if (info.calendarLogin) {
-      $("#calBox").classList.remove("hidden");
+      if (location.hash === "#calBox") $("#calBox").classList.remove("hidden");
     }
 
     $("#calForm").addEventListener("submit", async (e) => {

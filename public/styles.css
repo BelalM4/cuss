@@ -1071,3 +1071,4 @@ button, [role="button"], input[type="checkbox"] { scroll-margin:20px; }
 .connect-card .fine { margin-top: 16px; }
 .connect-steps form#calForm input[name="url"] { flex-basis: 100%; }
 .site #tokenBox { margin-top: 14px; }
+.site .alt-connect { margin-top: 14px; font-size: 15px; }
