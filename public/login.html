@@ -44,16 +44,50 @@
         <a class="pill hidden" id="demoBtn" href="/auth/demo">Try the student demo</a>
         <a class="textlink hidden" id="profDemoBtn" href="/auth/demo?as=professor">Professor demo ›</a>
       </div>
+      <div class="alt-connect">
+        <a class="textlink hidden" id="connectBtn" href="#calBox">Or connect with your Canvas calendar link ›</a>
+      </div>
       <p class="form-error hidden" id="error"></p>
       <div class="notice hidden" id="notReady"></div>
-      <details class="token-login hidden" id="tokenBox">
-        <summary>Use a Canvas access token instead</summary>
-        <form id="tokenForm">
-          <p class="fine">Canvas → Account → Settings → <b>+ New Access Token</b>. (Some schools turn this off.)</p>
-          <input name="token" type="password" placeholder="Paste access token" autocomplete="off" required />
-          <button class="btn" type="submit">Log in</button>
-        </form>
-      </details>
+      <section class="connect-card hidden" id="calBox" aria-labelledby="calTitle">
+        <h2 id="calTitle">Connect with your calendar link</h2>
+        <p class="connect-lead">A backup option for when your school hasn't turned on Canvas sign-in for Cuss yet. Works with any school's Canvas and takes about a minute: Cuss tracks every due date from your private calendar link, with reminders and a study plan.</p>
+        <ol class="connect-steps">
+          <li><b>Open Canvas</b> (your school's Canvas site or app in a browser) and click <b>Calendar</b> in the left menu.</li>
+          <li><b>Click “Calendar Feed”</b> at the bottom right of the calendar page.</li>
+          <li><b>Copy the link</b> it shows. It ends in <code>.ics</code>.</li>
+          <li>
+            <b>Paste it here.</b>
+            <form id="calForm">
+              <input name="url" type="url" inputmode="url" placeholder="https://yourschool.instructure.com/feeds/calendars/user_…ics" autocomplete="off" spellcheck="false" required />
+              <input name="name" placeholder="Your first name (optional)" autocomplete="given-name" maxlength="40" />
+              <button class="btn" type="submit">Connect</button>
+            </form>
+          </li>
+        </ol>
+        <p class="fine">With a calendar link Cuss sees your deadlines and class names. It can't see grades, course files or Canvas messages, and it never needs your password. You can upload notes and slides to each class for study help. For the full version, use Log in with Canvas once your school has it turned on.</p>
+      </section>
+      <section class="connect-card hidden" id="tokenBox" aria-labelledby="connectTitle">
+        <h2 id="connectTitle">Connect with a <span class="school-name">Canvas</span> access token</h2>
+        <p class="connect-lead">Takes about a minute. You make a key in Canvas that lets Cuss read your classes, then paste it here.</p>
+        <ol class="connect-steps">
+          <li>
+            <b>Open your Canvas settings.</b>
+            <a class="btn small" id="canvasSettingsLink" href="#" target="_blank" rel="noopener">Open Canvas settings ↗</a>
+          </li>
+          <li><b>Scroll to “Approved Integrations”</b> and click <b>+ New Access Token</b>.</li>
+          <li><b>Purpose:</b> type <code>Cuss</code>. <b>Expires:</b> pick the last day of the semester (<span id="suggestExpiry">end of term</span>) so it turns off by itself.</li>
+          <li><b>Click Generate Token</b>, then copy the long token Canvas shows. Canvas only shows it once.</li>
+          <li>
+            <b>Paste it here.</b>
+            <form id="tokenForm">
+              <input name="token" type="password" placeholder="Paste your Canvas token" autocomplete="off" spellcheck="false" required />
+              <button class="btn" type="submit">Connect</button>
+            </form>
+          </li>
+        </ol>
+        <p class="fine">Your token is encrypted and only used to read your Canvas for you. Cuss never sees your password. To disconnect anytime, delete the “Cuss” token on that same Canvas settings page. Emails only send when you press Send.</p>
+      </section>
 
       <div class="hero-shot"><img src="/img/app-light.png" alt="The Cuss app: suggestions in the middle and a Today panel with deadlines, messages and grades" /></div>
     </section>
@@ -133,14 +167,51 @@
       if (info.sso) $("#demoBtn").classList.add("secondary");
     }
     if (!info.sso) {
-      $("#notReady").innerHTML =
-        "School sign-in is coming soon. It turns on once the school approves Cuss.";
+      $("#notReady").innerHTML = info.calendarLogin
+        ? "Log in with Canvas is coming soon. It turns on once your school approves Cuss. Until then, you can connect with your calendar link for deadlines and reminders."
+        : "School sign-in is coming soon. It turns on once the school approves Cuss.";
       $("#notReady").classList.remove("hidden");
     }
     if (info.tokenLogin) {
+      const school = info.schoolName === "Canvas" ? "Canvas" : `${info.schoolName} Canvas`;
+      document.querySelectorAll(".school-name").forEach((el) => (el.textContent = school));
       $("#tokenBox").classList.remove("hidden");
-      if (!info.sso && !info.demo) $("#tokenBox").open = true;
+      $("#canvasSettingsLink").href = info.canvasUrl + "/profile/settings";
+      const now = new Date();
+      const y = now.getFullYear(), m = now.getMonth();
+      const end = m < 5 ? new Date(y, 4, 31) : m < 8 ? new Date(y, 7, 31) : new Date(y, 11, 31);
+      $("#suggestExpiry").textContent = end.toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" });
     }
+    if (info.calendarLogin) {
+      // Canvas sign-in (SSO) is the main way in; the calendar link is a backup.
+      $("#connectBtn").classList.remove("hidden");
+      $("#connectBtn").addEventListener("click", (e) => {
+        e.preventDefault();
+        $("#calBox").classList.remove("hidden");
+        $("#calBox").scrollIntoView({ behavior: "smooth", block: "start" });
+        setTimeout(() => $("#calForm").url.focus({ preventScroll: true }), 500);
+      });
+      if (location.hash === "#calBox") $("#calBox").classList.remove("hidden");
+    }
+
+    $("#calForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector("button");
+      btn.disabled = true;
+      btn.textContent = "Connecting…";
+      const res = await fetch("/auth/calendar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: e.target.url.value, name: e.target.name.value }),
+      }).catch(() => null);
+      const data = res ? await res.json().catch(() => ({})) : {};
+      if (res?.ok) return location.replace("/");
+      $("#error").textContent = data.error || "Couldn't connect. Check your internet and try again.";
+      $("#error").classList.remove("hidden");
+      $("#error").scrollIntoView({ behavior: "smooth", block: "center" });
+      btn.disabled = false;
+      btn.textContent = "Connect";
+    });
 
     $("#tokenForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -157,7 +228,7 @@
       $("#error").textContent = data.error || "Login failed.";
       $("#error").classList.remove("hidden");
       btn.disabled = false;
-      btn.textContent = "Log in";
+      btn.textContent = "Connect";
     });
   </script>
 </body>

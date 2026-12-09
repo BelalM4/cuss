@@ -1,0 +1,14 @@
+# Render's free plan sleeps after 15 minutes without traffic, and the first
+# visit after that waits about a minute. A ping every 10 minutes keeps Cuss
+# awake. (One free service running all month fits in Render's 750 free hours.)
+name: Keep awake
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl -fsS --max-time 90 --retry 2 https://cuss.onrender.com/auth/info > /dev/null
