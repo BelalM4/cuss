@@ -62,3 +62,12 @@ test("only the professor sees finals readiness", async () => {
   assert.equal(ready.students[0].name, "Kevin Nguyen");
   assert.equal(ready.students[0].status, "out_of_reach");
 });
+
+test("demo finals land at real local times, not the server's", async () => {
+  const { zonedTime } = await import("../lib/finals.js");
+  const iso = zonedTime(3, 8, 0, "America/Los_Angeles");
+  const shown = new Date(iso).toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" });
+  assert.equal(shown, "8:00 AM");
+  const ny = zonedTime(3, 13, 30, "America/New_York");
+  assert.equal(new Date(ny).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }), "1:30 PM");
+});
