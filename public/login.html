@@ -40,20 +40,34 @@
       <p class="sub">The AI assistant that reads your Canvas, keeps track of every deadline, writes to your professors, and quizzes you on your real course notes.</p>
 
       <div class="ctas">
+        <a class="pill hidden" id="connectBtn" href="#connect">Connect your Canvas</a>
         <a class="pill hidden" id="ssoBtn" href="/auth/login"><span id="ssoLabel">Log in with Canvas</span></a>
         <a class="pill hidden" id="demoBtn" href="/auth/demo">Try the student demo</a>
         <a class="textlink hidden" id="profDemoBtn" href="/auth/demo?as=professor">Professor demo ›</a>
       </div>
       <p class="form-error hidden" id="error"></p>
       <div class="notice hidden" id="notReady"></div>
-      <details class="token-login hidden" id="tokenBox">
-        <summary>Use a Canvas access token instead</summary>
-        <form id="tokenForm">
-          <p class="fine">Canvas → Account → Settings → <b>+ New Access Token</b>. (Some schools turn this off.)</p>
-          <input name="token" type="password" placeholder="Paste access token" autocomplete="off" required />
-          <button class="btn" type="submit">Log in</button>
-        </form>
-      </details>
+      <section class="connect-card hidden" id="tokenBox" aria-labelledby="connectTitle">
+        <h2 id="connectTitle">Connect your <span class="school-name">Canvas</span></h2>
+        <p class="connect-lead">Takes about a minute. You make a key in Canvas that lets Cuss read your classes, then paste it here.</p>
+        <ol class="connect-steps">
+          <li>
+            <b>Open your Canvas settings.</b>
+            <a class="btn small" id="canvasSettingsLink" href="#" target="_blank" rel="noopener">Open Canvas settings ↗</a>
+          </li>
+          <li><b>Scroll to “Approved Integrations”</b> and click <b>+ New Access Token</b>.</li>
+          <li><b>Purpose:</b> type <code>Cuss</code>. <b>Expires:</b> pick the last day of the semester (<span id="suggestExpiry">end of term</span>) so it turns off by itself.</li>
+          <li><b>Click Generate Token</b>, then copy the long token Canvas shows. Canvas only shows it once.</li>
+          <li>
+            <b>Paste it here.</b>
+            <form id="tokenForm">
+              <input name="token" type="password" placeholder="Paste your Canvas token" autocomplete="off" spellcheck="false" required />
+              <button class="btn" type="submit">Connect</button>
+            </form>
+          </li>
+        </ol>
+        <p class="fine">Your token is encrypted and only used to read your Canvas for you. Cuss never sees your password. To disconnect anytime, delete the “Cuss” token on that same Canvas settings page. Emails only send when you press Send.</p>
+      </section>
 
       <div class="hero-shot"><img src="/img/app-light.png" alt="The Cuss app: suggestions in the middle and a Today panel with deadlines, messages and grades" /></div>
     </section>
@@ -132,14 +146,31 @@
       // With a school login available, the demo becomes the secondary option.
       if (info.sso) $("#demoBtn").classList.add("secondary");
     }
-    if (!info.sso) {
+    if (!info.sso && !info.tokenLogin) {
       $("#notReady").innerHTML =
         "School sign-in is coming soon. It turns on once the school approves Cuss.";
       $("#notReady").classList.remove("hidden");
     }
     if (info.tokenLogin) {
+      const school = info.schoolName === "Canvas" ? "Canvas" : `${info.schoolName} Canvas`;
+      document.querySelectorAll(".school-name").forEach((el) => (el.textContent = school));
+      $("#connectBtn").textContent = `Connect your ${school}`;
       $("#tokenBox").classList.remove("hidden");
-      if (!info.sso && !info.demo) $("#tokenBox").open = true;
+      $("#canvasSettingsLink").href = info.canvasUrl + "/profile/settings";
+      // Suggest an expiry at the end of the current term (Dec 31 / May 31 / Aug 31).
+      const now = new Date();
+      const y = now.getFullYear(), m = now.getMonth();
+      const end = m < 5 ? new Date(y, 4, 31) : m < 8 ? new Date(y, 7, 31) : new Date(y, 11, 31);
+      $("#suggestExpiry").textContent = end.toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" });
+      if (!info.sso) {
+        $("#connectBtn").classList.remove("hidden");
+        if (info.demo) $("#demoBtn").classList.add("secondary");
+      }
+      $("#connectBtn").addEventListener("click", (e) => {
+        e.preventDefault();
+        $("#tokenBox").scrollIntoView({ behavior: "smooth", block: "start" });
+        setTimeout(() => $("#tokenForm").token.focus({ preventScroll: true }), 500);
+      });
     }
 
     $("#tokenForm").addEventListener("submit", async (e) => {
@@ -157,7 +188,7 @@
       $("#error").textContent = data.error || "Login failed.";
       $("#error").classList.remove("hidden");
       btn.disabled = false;
-      btn.textContent = "Log in";
+      btn.textContent = "Connect";
     });
   </script>
 </body>

@@ -27,5 +27,11 @@ services:
         value: "400"
       - key: TOKEN_ENCRYPTION_KEY
         generateValue: true
+      # SFSU Canvas, connected with each student's own access token until the
+      # school approves a Canvas developer key for SSO.
+      - key: CANVAS_URL
+        value: https://sfsu.instructure.com
+      - key: SCHOOL_NAME
+        value: SFSU
       - key: ALLOW_TOKEN_LOGIN
-        value: "false"
+        value: "true"

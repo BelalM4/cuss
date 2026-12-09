@@ -23,6 +23,7 @@ import {
 import { startReminderLoop, notificationsSince, checkReminders, checkInbox, deadlinesIcs, runBriefing } from "./lib/reminders.js";
 import * as library from "./lib/library.js";
 import * as finals from "./lib/finals.js";
+import { rateLimit } from "./lib/ratelimit.js";
 import { listUserIds } from "./lib/store.js";
 import { reserveAiUsage } from "./lib/usage.js";
 import { closeDb, initDb } from "./lib/db.js";
@@ -32,6 +33,18 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "1mb" }));
+
+// Rate limits: generous for normal use, tight where abuse costs money or
+// could be used to guess tokens.
+const limits = process.env.RATE_LIMITS !== "off";
+if (limits) {
+  const student = (req) => auth.sessionUserId(req) || req.ip;
+  app.use("/api", rateLimit({ windowMs: 60e3, max: 300, key: student }));
+  app.use("/api/chat", rateLimit({ windowMs: 60e3, max: 15, key: student, message: "You're sending messages really fast. Give it a minute." }));
+  // Per IP, but roomy enough for a classroom on the same campus WiFi.
+  app.use("/auth/token", rateLimit({ windowMs: 15 * 60e3, max: 40, message: "Too many sign-in attempts. Wait 15 minutes and try again." }));
+  app.use("/auth", rateLimit({ windowMs: 60e3, max: 200 }));
+}
 
 // Block cross-site form/JS posts (with SameSite cookies this is belt and braces).
 app.use((req, res, next) => {
@@ -140,17 +153,25 @@ app.post(
   "/auth/token",
   wrap(async (req, res) => {
     if (!serverConfig().allowTokenLogin) return res.status(403).json({ error: "Token login is turned off." });
-    const token = String(req.body?.token || "").trim();
+    if (!serverConfig().canvasUrl) return res.status(403).json({ error: "This server isn't connected to a school's Canvas yet." });
+    const token = String(req.body?.token || "").trim().replace(/^Bearer\s+/i, "");
     if (!token) return res.status(400).json({ error: "Paste your Canvas access token." });
-    const r = await fetch(serverConfig().canvasUrl + "/api/v1/users/self/profile", {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-    });
-    if (!r.ok) return res.status(400).json({ error: "Canvas didn't accept that token." });
+    if (token.length > 200 || /\s/.test(token)) return res.status(400).json({ error: "That doesn't look like a Canvas token. Copy the whole token from Canvas and paste it again." });
+    let r;
+    try {
+      r = await fetch(serverConfig().canvasUrl + "/api/v1/users/self/profile", {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      return res.status(502).json({ error: "Couldn't reach Canvas. Try again in a minute." });
+    }
+    if (!r.ok) return res.status(400).json({ error: "Canvas didn't accept that token. Make sure you copied all of it and that it hasn't expired." });
     const profile = await r.json();
     const userId = String(profile.id);
     restoreUser(userId);
     runAsUser(userId, () =>
-      saveConfig({ accessToken: token, refreshToken: "", tokenExpiresAt: 0, studentName: profile.short_name || profile.name || "" }),
+      saveConfig({ accessToken: token, refreshToken: "", tokenExpiresAt: 0, demo: false, studentName: profile.short_name || profile.name || "" }),
     );
     auth.startSession(res, userId);
     runAsUser(userId, () => detectRole().then(() => Promise.all([checkReminders(), checkInbox()])).catch(() => {}));
