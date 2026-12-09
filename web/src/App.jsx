@@ -11,6 +11,7 @@ import Messages from "./Messages.jsx";
 import TodayPanel from "./TodayPanel.jsx";
 import Settings from "./Settings.jsx";
 import ClassSheet from "./ClassSheet.jsx";
+import { FinalsSheet } from "./Finals.jsx";
 
 const HINT = (
   <>
@@ -34,6 +35,7 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => store.get("sidebarCollapsed", false));
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [classTarget, setClassTarget] = useState(null);
+  const [finalsTarget, setFinalsTarget] = useState(null);
   const refs = { newChat: useRef(null), refresh: useRef(null), todayBtn: useRef(null), chatTab: useRef(null), input: useRef(null), sidebar: useRef(null), today: useRef(null) };
   useEffect(() => store.set("todayCollapsed", todayCollapsed), [todayCollapsed]);
   useEffect(() => store.set("sidebarCollapsed", sidebarCollapsed), [sidebarCollapsed]);
@@ -255,6 +257,7 @@ export default function App() {
       openDraftRef,
       refreshStatus,
       openClass: (courseId, focusId = null) => setClassTarget({ courseId, focusId }),
+      openFinals: (courseId = null) => setFinalsTarget({ courseId }),
       subscribeCalendar: (opts) => subscribeCalendar(toast, opts),
       voiceOut: () => speakRef.current || voiceModeRef.current,
     }),
@@ -445,6 +448,7 @@ export default function App() {
 
       <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <ClassSheet target={classTarget} onClose={() => setClassTarget(null)} />
+      <FinalsSheet target={finalsTarget} onClose={() => setFinalsTarget(null)} finals={dash.finals} reload={dash.loadFinals} />
       <Toasts toasts={toasts} dismiss={dismiss} />
     </AppContext.Provider>
   );

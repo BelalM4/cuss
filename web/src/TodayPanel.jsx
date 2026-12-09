@@ -1,10 +1,11 @@
 // Right-hand panel: stats, messages, deadlines, readings, classes and impact.
 import { forwardRef, useEffect, useState } from "react";
 import { GrowBar, Icon, Loadable, useApp } from "./ui.jsx";
+import { FinalsSection } from "./Finals.jsx";
 import { dayLabel, formatDue, initials, shortCourse, store, ymdLocal } from "./lib/util.js";
 
 const TodayPanel = forwardRef(function TodayPanel({ dash, summary, open, inert, refreshRef }, ref) {
-  const { status, isTeacher, send, closePanels, openClass, courseById, subscribeCalendar } = useApp();
+  const { status, isTeacher, send, closePanels, openClass, openFinals, courseById, subscribeCalendar } = useApp();
   const labels = isTeacher ? ["students", "check-ins", "to grade"] : ["due this week", "missing", "avg grade"];
   const stats = summary?.stats || ["–", "–", "–"];
   const ask = (text) => {
@@ -34,6 +35,8 @@ const TodayPanel = forwardRef(function TodayPanel({ dash, summary, open, inert, 
           </div>
         ))}
       </div>
+
+      <FinalsSection finals={dash.finals} retry={dash.loadFinals} ask={ask} openFinals={openFinals} />
 
       <Inbox inbox={dash.inbox} retry={dash.loadInbox} ask={ask} me={status?.studentName} />
 

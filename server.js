@@ -22,6 +22,7 @@ import {
 } from "./lib/store.js";
 import { startReminderLoop, notificationsSince, checkReminders, checkInbox, deadlinesIcs, runBriefing } from "./lib/reminders.js";
 import * as library from "./lib/library.js";
+import * as finals from "./lib/finals.js";
 import { listUserIds } from "./lib/store.js";
 import { reserveAiUsage } from "./lib/usage.js";
 import { closeDb, initDb } from "./lib/db.js";
@@ -301,6 +302,20 @@ app.get(
       }),
     );
     res.json(out);
+  }),
+);
+
+// Finals: each class's final, the score needed for the target grade, and for
+// professors, where the class stands going into the final.
+app.get("/api/finals", wrap(async (req, res) => res.json(await finals.listFinals())));
+app.put("/api/finals/:courseId", wrap(async (req, res) => res.json(await finals.setFinal(req.params.courseId, req.body || {}))));
+app.delete("/api/finals/:courseId", wrap((req, res) => res.json({ ok: finals.removeFinal(req.params.courseId) })));
+app.get(
+  "/api/teacher/finals/:courseId",
+  wrap(async (req, res) => {
+    const teaches = (await canvas.listCourses()).some((c) => c.id === Number(req.params.courseId) && c.role === "teacher");
+    if (!teaches) return res.status(403).json({ error: "Only the class's professor can see this." });
+    res.json(await finals.finalsReadiness(req.params.courseId));
   }),
 );
 
