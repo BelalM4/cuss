@@ -12,6 +12,7 @@ export function useDashboard(status) {
   const [readings, setReadings] = useState(section);
   const [courses, setCourses] = useState(section);
   const [teacher, setTeacher] = useState(section);
+  const [finals, setFinals] = useState(section);
   const statusRef = useRef(status);
   statusRef.current = status;
 
@@ -25,6 +26,7 @@ export function useDashboard(status) {
 
   const loadInbox = useCallback(() => load(setInbox, () => api("/api/inbox"), "Couldn’t load messages."), []);
   const loadReadings = useCallback(() => load(setReadings, () => api("/api/library/upcoming"), "Couldn’t load readings."), []);
+  const loadFinals = useCallback(() => load(setFinals, () => api("/api/finals"), "Couldn’t load finals."), []);
   const loadImpact = useCallback(() => api("/api/impact").then(setImpact, () => {}), []);
 
   const loadDashboard = useCallback(() => {
@@ -34,13 +36,14 @@ export function useDashboard(status) {
     loadInbox();
     loadImpact();
     loadReadings();
+    loadFinals();
     if (s.role === "teacher") load(setTeacher, () => api("/api/teacher/overview"), "Couldn’t load classes.");
     else load(setCourses, () => api("/api/courses"), "Couldn’t load classes.");
-  }, [loadInbox, loadImpact, loadReadings]);
+  }, [loadInbox, loadImpact, loadReadings, loadFinals]);
 
   return useMemo(
-    () => ({ deadlines, inbox, impact, readings, courses, teacher, loadDashboard, loadInbox, loadImpact, loadReadings }),
-    [deadlines, inbox, impact, readings, courses, teacher, loadDashboard, loadInbox, loadImpact, loadReadings],
+    () => ({ deadlines, inbox, impact, readings, courses, teacher, finals, loadDashboard, loadInbox, loadImpact, loadReadings, loadFinals }),
+    [deadlines, inbox, impact, readings, courses, teacher, finals, loadDashboard, loadInbox, loadImpact, loadReadings, loadFinals],
   );
 }
 
