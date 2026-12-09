@@ -498,6 +498,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || "127.0.0.1";
 const db = await initDb(DATA_DIR);
 if (db.enabled) console.log(`  Database: restored ${db.restored} files`);
+else if (db.error) console.error(`  ⚠  Database: could not connect (${db.error}). Running without it, so data will not survive a restart. Check DATABASE_URL.`);
 else console.log("  Database: off (no DATABASE_URL)");
 
 const server = app.listen(PORT, HOST, () => {
