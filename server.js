@@ -24,6 +24,7 @@ import { startReminderLoop, notificationsSince, checkReminders, checkInbox, dead
 import * as library from "./lib/library.js";
 import * as finals from "./lib/finals.js";
 import { rateLimit } from "./lib/ratelimit.js";
+import * as calendarFeed from "./lib/calendar-feed.js";
 import { listUserIds } from "./lib/store.js";
 import { reserveAiUsage } from "./lib/usage.js";
 import { closeDb, initDb } from "./lib/db.js";
@@ -42,6 +43,7 @@ if (limits) {
   app.use("/api", rateLimit({ windowMs: 60e3, max: 300, key: student }));
   app.use("/api/chat", rateLimit({ windowMs: 60e3, max: 15, key: student, message: "You're sending messages really fast. Give it a minute." }));
   // Per IP, but roomy enough for a classroom on the same campus WiFi.
+  app.use("/auth/calendar", rateLimit({ windowMs: 15 * 60e3, max: 40, message: "Too many tries. Wait 15 minutes and try again." }));
   app.use("/auth/token", rateLimit({ windowMs: 15 * 60e3, max: 40, message: "Too many sign-in attempts. Wait 15 minutes and try again." }));
   app.use("/auth", rateLimit({ windowMs: 60e3, max: 200 }));
 }
@@ -106,6 +108,7 @@ app.get("/auth/info", (req, res) => {
     canvasUrl: s.canvasUrl,
     sso: ssoEnabled(),
     tokenLogin: s.allowTokenLogin && Boolean(s.canvasUrl),
+    calendarLogin: process.env.ALLOW_CALENDAR_LOGIN !== "false",
     demo: s.demo,
     aiReady: Boolean(s.anthropicKey),
   });
@@ -147,6 +150,24 @@ app.get("/auth/callback", async (req, res) => {
     fail(err.message);
   }
 });
+
+// Any school: connect with the private Canvas calendar feed link (deadlines only).
+app.post(
+  "/auth/calendar",
+  wrap(async (req, res) => {
+    const url = calendarFeed.normalizeFeedUrl(req.body?.url);
+    const events = calendarFeed.parseFeed(await calendarFeed.downloadFeed(url));
+    const name = String(req.body?.name || "").trim().slice(0, 40);
+    const userId = calendarFeed.feedUserId(url);
+    restoreUser(userId);
+    runAsUser(userId, () =>
+      saveConfig({ calendarFeed: url, accessToken: "", refreshToken: "", tokenExpiresAt: 0, demo: false, role: "student", ...(name ? { studentName: name } : {}) }),
+    );
+    auth.startSession(res, userId);
+    runAsUser(userId, () => checkReminders().catch(() => {}));
+    res.json({ ok: true, events: events.length });
+  }),
+);
 
 // Alternative: log in with a personal access token (schools that allow them, testing).
 app.post(
@@ -228,6 +249,12 @@ async function detectRole() {
   return role;
 }
 
+// "sfsu.instructure.com" → "SFSU", "canvas.ucsd.edu" → "UCSD".
+function schoolFromHost(url) {
+  const parts = new URL(url).hostname.split(".").filter((p) => !/^(canvas|learn|lms|www|instructure|edu|com|net|org)$/i.test(p));
+  return (parts[0] || "Canvas").toUpperCase();
+}
+
 // --- Settings --------------------------------------------------------------
 
 app.get("/api/status", wrap(async (req, res) => {
@@ -241,7 +268,8 @@ app.get("/api/status", wrap(async (req, res) => {
     configured: isConfigured(),
     aiReady: Boolean(c.anthropicKey),
     demo: c.demo,
-    schoolName: serverConfig().schoolName,
+    connection: c.connection,
+    schoolName: c.connection === "calendar" ? schoolFromHost(c.canvasUrl) : serverConfig().schoolName,
     studentName: c.studentName,
     reminderHours: c.reminderHours,
     independent: c.independent,

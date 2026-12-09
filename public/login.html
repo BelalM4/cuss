@@ -40,15 +40,33 @@
       <p class="sub">The AI assistant that reads your Canvas, keeps track of every deadline, writes to your professors, and quizzes you on your real course notes.</p>
 
       <div class="ctas">
-        <a class="pill hidden" id="connectBtn" href="#connect">Connect your Canvas</a>
+        <a class="pill hidden" id="connectBtn" href="#calBox">Connect your Canvas</a>
         <a class="pill hidden" id="ssoBtn" href="/auth/login"><span id="ssoLabel">Log in with Canvas</span></a>
         <a class="pill hidden" id="demoBtn" href="/auth/demo">Try the student demo</a>
         <a class="textlink hidden" id="profDemoBtn" href="/auth/demo?as=professor">Professor demo ›</a>
       </div>
       <p class="form-error hidden" id="error"></p>
       <div class="notice hidden" id="notReady"></div>
+      <section class="connect-card hidden" id="calBox" aria-labelledby="calTitle">
+        <h2 id="calTitle">Connect your Canvas</h2>
+        <p class="connect-lead">Works with any school's Canvas and takes about a minute. Cuss uses your private Canvas calendar link to track every due date, with reminders and a study plan.</p>
+        <ol class="connect-steps">
+          <li><b>Open Canvas</b> (your school's Canvas site or app in a browser) and click <b>Calendar</b> in the left menu.</li>
+          <li><b>Click “Calendar Feed”</b> at the bottom right of the calendar page.</li>
+          <li><b>Copy the link</b> it shows. It ends in <code>.ics</code>.</li>
+          <li>
+            <b>Paste it here.</b>
+            <form id="calForm">
+              <input name="url" type="url" inputmode="url" placeholder="https://yourschool.instructure.com/feeds/calendars/user_…ics" autocomplete="off" spellcheck="false" required />
+              <input name="name" placeholder="Your first name (optional)" autocomplete="given-name" maxlength="40" />
+              <button class="btn" type="submit">Connect</button>
+            </form>
+          </li>
+        </ol>
+        <p class="fine">With a calendar link Cuss sees your deadlines and class names. It can't see grades, course files or Canvas messages, and it never needs your password. You can upload notes and slides to each class for study help. Want the full version? Ask your school to approve Cuss for Canvas sign-in.</p>
+      </section>
       <section class="connect-card hidden" id="tokenBox" aria-labelledby="connectTitle">
-        <h2 id="connectTitle">Connect your <span class="school-name">Canvas</span></h2>
+        <h2 id="connectTitle">Connect with a <span class="school-name">Canvas</span> access token</h2>
         <p class="connect-lead">Takes about a minute. You make a key in Canvas that lets Cuss read your classes, then paste it here.</p>
         <ol class="connect-steps">
           <li>
@@ -146,7 +164,7 @@
       // With a school login available, the demo becomes the secondary option.
       if (info.sso) $("#demoBtn").classList.add("secondary");
     }
-    if (!info.sso && !info.tokenLogin) {
+    if (!info.sso && !info.tokenLogin && !info.calendarLogin) {
       $("#notReady").innerHTML =
         "School sign-in is coming soon. It turns on once the school approves Cuss.";
       $("#notReady").classList.remove("hidden");
@@ -154,24 +172,44 @@
     if (info.tokenLogin) {
       const school = info.schoolName === "Canvas" ? "Canvas" : `${info.schoolName} Canvas`;
       document.querySelectorAll(".school-name").forEach((el) => (el.textContent = school));
-      $("#connectBtn").textContent = `Connect your ${school}`;
       $("#tokenBox").classList.remove("hidden");
       $("#canvasSettingsLink").href = info.canvasUrl + "/profile/settings";
-      // Suggest an expiry at the end of the current term (Dec 31 / May 31 / Aug 31).
       const now = new Date();
       const y = now.getFullYear(), m = now.getMonth();
       const end = m < 5 ? new Date(y, 4, 31) : m < 8 ? new Date(y, 7, 31) : new Date(y, 11, 31);
       $("#suggestExpiry").textContent = end.toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" });
-      if (!info.sso) {
-        $("#connectBtn").classList.remove("hidden");
-        if (info.demo) $("#demoBtn").classList.add("secondary");
-      }
+    }
+    if (info.calendarLogin && !info.sso) {
+      $("#calBox").classList.remove("hidden");
+      $("#connectBtn").classList.remove("hidden");
+      if (info.demo) $("#demoBtn").classList.add("secondary");
       $("#connectBtn").addEventListener("click", (e) => {
         e.preventDefault();
-        $("#tokenBox").scrollIntoView({ behavior: "smooth", block: "start" });
-        setTimeout(() => $("#tokenForm").token.focus({ preventScroll: true }), 500);
+        $("#calBox").scrollIntoView({ behavior: "smooth", block: "start" });
+        setTimeout(() => $("#calForm").url.focus({ preventScroll: true }), 500);
       });
+    } else if (info.calendarLogin) {
+      $("#calBox").classList.remove("hidden");
     }
+
+    $("#calForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector("button");
+      btn.disabled = true;
+      btn.textContent = "Connecting…";
+      const res = await fetch("/auth/calendar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: e.target.url.value, name: e.target.name.value }),
+      }).catch(() => null);
+      const data = res ? await res.json().catch(() => ({})) : {};
+      if (res?.ok) return location.replace("/");
+      $("#error").textContent = data.error || "Couldn't connect. Check your internet and try again.";
+      $("#error").classList.remove("hidden");
+      $("#error").scrollIntoView({ behavior: "smooth", block: "center" });
+      btn.disabled = false;
+      btn.textContent = "Connect";
+    });
 
     $("#tokenForm").addEventListener("submit", async (e) => {
       e.preventDefault();
